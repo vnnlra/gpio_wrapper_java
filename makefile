@@ -12,11 +12,13 @@
 #   └── Makefile
 #
 # Utilizzo:
-#   make          → compila tutto (libreria + classe Java)
-#   make lib      → compila solo libgpiojni.so
-#   make java     → compila solo Gpio.java
-#   make clean    → rimuove i file generati
-#   make run      → esegue GpioExample (se presente)
+#   make            → compila tutto (libreria + classe Java)
+#   make lib        → compila solo libgpiojni.so
+#   make java       → compila solo Gpio.java
+#   make install    → compila e installa la libreria nel sistema
+#   make uninstall  → rimuove la libreria dal sistema
+#   make clean      → rimuove i file generati
+#   make run        → esegue GpioExample
 # =============================================================================
 
 # --- Configurazione ----------------------------------------------------------
@@ -45,12 +47,15 @@ LIBS = -lgpiod -lpthread
 # Output
 LIB_OUT = libgpiojni.so
 
+# Percorso di installazione di sistema (ARM64 per Raspberry Pi)
+LIB_INSTALL_DIR = /usr/lib/aarch64-linux-gnu
+
 # Flag del compilatore C
 CFLAGS  = -shared -fPIC -O2 -Wall $(JNI_INCLUDES) $(PROJ_INCLUDES)
 
 # --- Target principali -------------------------------------------------------
 
-.PHONY: all lib java clean run
+.PHONY: all lib java install uninstall clean run
 
 all: lib java
 
@@ -61,21 +66,39 @@ $(LIB_OUT): $(C_SRC) include/gpio.h
 	$(CC) $(CFLAGS) -o $@ $(C_SRC) $(LIBS)
 	@echo ">>> Libreria nativa compilata: $(LIB_OUT)"
 
-## Compila la classe Java
-java: Gpio.class
+## Compila le classi Java
+java: Gpio.class GpioExample.class
 
 Gpio.class: Gpio.java
 	$(JAVAC) Gpio.java
 	@echo ">>> Classe Java compilata: Gpio.class"
 
-## Pulizia
+GpioExample.class: GpioExample.java Gpio.class
+	$(JAVAC) GpioExample.java
+	@echo ">>> Classe Java compilata: GpioExample.class"
+
+## Installa la libreria nativa nel path di sistema
+## Dopo install, 'java NomeClasse' funziona senza -Djava.library.path
+install: lib
+	sudo cp $(LIB_OUT) $(LIB_INSTALL_DIR)/
+	sudo ldconfig
+	@echo ">>> $(LIB_OUT) installata in $(LIB_INSTALL_DIR)"
+	@echo ">>> Ora puoi usare 'java NomeClasse' senza flag aggiuntivi"
+
+## Rimuove la libreria dal path di sistema
+uninstall:
+	sudo rm -f $(LIB_INSTALL_DIR)/$(LIB_OUT)
+	sudo ldconfig
+	@echo ">>> $(LIB_OUT) rimossa da $(LIB_INSTALL_DIR)"
+
+## Pulizia dei file compilati locali
 clean:
-	rm -f $(LIB_OUT) *.class
+	rm -f $(LIB_OUT) Gpio.class GpioExample.class
 	@echo ">>> Pulizia completata"
 
-## Esecuzione di esempio (richiede GpioExample.java compilato)
+## Esecuzione di esempio
 run: all
-	$(JAVA) -Djava.library.path=. GpioExample
+	$(JAVA) GpioExample
 
 # --- Note --------------------------------------------------------------------
 # Se JAVA_HOME non viene rilevato automaticamente, impostalo manualmente:
@@ -83,4 +106,7 @@ run: all
 #
 # Per verificare il percorso corretto sul tuo Raspberry Pi:
 #   update-alternatives --list java
+#
+# Se usi un Raspberry Pi a 32 bit (armhf), cambia LIB_INSTALL_DIR con:
+#   LIB_INSTALL_DIR = /usr/lib/arm-linux-gnueabihf
 # =============================================================================
